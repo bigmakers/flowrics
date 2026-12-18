@@ -171,6 +171,14 @@ async function setupPage(ctx, errors) {
   assert(await ev(() => pvState.mood && !!localStorage.getItem('flowrics.pv.v.' + pvSong)), 'next song gets its own auto style');
   await ev((i) => playIndex(i), idx1); await page.waitForFunction((s1) => pvSong === s1, song1, { timeout: 8000 });
   assert(await ev((s) => pvState.style === s.style && pvState.seed === s.seed, state1), 'returning to a song restores its style');
+  // v0.14 エンジン: テーマ付きおまかせと追加分2
+  const eng = await ev(() => ({ ver: (document.querySelector('script[src="jizura.js"]') ? 'loaded' : ''), themes: Object.keys(J.THEMES || {}), extra2: pv.project.extra2, layouts: J.order('layout').length }));
+  assert(eng.themes.includes('wa') && eng.extra2 === true && eng.layouts >= 360, 'engine v0.14: themes present, extra2 on, 364 layouts registered');
+  await page.selectOption('#pvTheme', 'wa'); await page.waitForTimeout(300);
+  assert(await ev(() => settings.pvTheme === 'wa' && J.THEMES.wa.moods.includes(pvState.mood) && pv.plan && JSON.parse(localStorage.getItem('flowrics.pv.v.' + pvSong)).mood === pvState.mood), 'theme change re-rolls the current song within the theme and persists');
+  await page.selectOption('#pvTheme', ''); await page.click('#pvExtra2'); await page.waitForTimeout(300);
+  assert(await ev(() => settings.pvExtra2 === false && pv.project.extra2 === false), 'extra2 can be switched off');
+  await page.click('#pvExtra2');
   await page.click('#pvBgSeg button[data-v=opaque]'); await page.waitForTimeout(400);
   assert(await ev(() => document.querySelector('#pv').getContext('2d').getImageData(2, 2, 1, 1).data[3] === 255), 'opaque background paints the canvas');
   await page.click('#pvBgSeg button[data-v=transparent]');

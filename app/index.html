@@ -276,6 +276,19 @@ body.pvmode #danmaku,body.pvmode #nowline{display:none}
         <button class="btn" id="pvReroll" data-i18n="pvReroll"></button>
         <span class="hint" id="pvMood" style="margin:0"></span>
       </div>
+      <div class="field">
+        <label data-i18n="pvTheme"></label>
+        <select id="pvTheme">
+          <option value="" data-i18n="pvThemeNone"></option>
+          <option value="lyricpv" data-i18n="pvThemeLyricpv"></option>
+          <option value="kinetic" data-i18n="pvThemeKinetic"></option>
+          <option value="wa" data-i18n="pvThemeWa"></option>
+          <option value="pop" data-i18n="pvThemePop"></option>
+          <option value="ballad" data-i18n="pvThemeBallad"></option>
+          <option value="horror" data-i18n="pvThemeHorror"></option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="pvExtra2"> <span data-i18n="pvExtra2"></span></label>
       <label class="check"><input type="checkbox" id="pvPerSong"> <span data-i18n="pvPerSong"></span></label>
       <div class="field">
         <label data-i18n="pvBg"></label>
@@ -353,6 +366,8 @@ const I18N = {
     mode: '表示モード', modeDanmaku: '弾幕', modePv: '文字PV (JIZURA)',
     pvStyle: 'スタイル', pvOmakase: 'おまかせ', pvReroll: '構成を振り直す', pvBg: '背景', pvBgTransparent: '動画を透かす', pvBgOpaque: 'JIZURA の背景で塗る',
     pvHint: '歌詞から文字PV(リリックモーション)を自動で組み立てる JIZURA 字面のエンジンで描きます。「おまかせ」でスタイル・雰囲気・構成がまるごと変わり、「構成を振り直す」は今のスタイルのままカット構成だけ変えます。サビ強調がオンならサビの行は強調表現になります。',
+    pvTheme: 'おまかせのテーマ', pvThemeNone: 'テーマなし(全部から)', pvThemeLyricpv: '文字PV', pvThemeKinetic: 'キネティック', pvThemeWa: '和風', pvThemePop: 'ポップ', pvThemeBallad: 'バラード', pvThemeHorror: 'ホラー',
+    pvExtra2: '追加分2の演出も使う(部品 860 → 1,715。重い端末ではオフに)',
     pvPerSong: '曲ごとにスタイルを変える(曲が変わるたびに自動でおまかせ。この曲で選び直した内容は曲ごとに記憶)', pvSongStyle: (st, mood) => `この曲のスタイル: ${st} × ${mood}`,
     pvLoading: '文字PV エンジンを読み込んでいます…', pvLoadFail: '文字PV エンジンを読み込めませんでした。', pvOmakaseToast: (st, mood) => `おまかせ: ${st} × ${mood}`, pvRerolled: '構成を振り直しました',
     fontSize: '文字サイズ', sizeRandom: '混', sizeMedium: '中', sizeLarge: '大', sizeXL: '特大',
@@ -394,6 +409,8 @@ const I18N = {
     mode: 'Display mode', modeDanmaku: 'Danmaku', modePv: 'Lyric video (JIZURA)',
     pvStyle: 'Style', pvOmakase: 'Surprise me', pvReroll: 'Reroll cuts', pvBg: 'Background', pvBgTransparent: 'Show the video', pvBgOpaque: 'Paint JIZURA background',
     pvHint: 'Draws with the JIZURA engine, which builds a kinetic lyric video from the lyrics. "Surprise me" changes style, mood and composition at once; "Reroll cuts" keeps the style and changes only the cut composition. With chorus emphasis on, chorus lines get emphasized treatments.',
+    pvTheme: 'Surprise theme', pvThemeNone: 'No theme (everything)', pvThemeLyricpv: 'Lyric video', pvThemeKinetic: 'Kinetic', pvThemeWa: 'Japanese', pvThemePop: 'Pop', pvThemeBallad: 'Ballad', pvThemeHorror: 'Horror',
+    pvExtra2: 'Use the extra part set 2 (860 → 1,715 parts; turn off on slow devices)',
     pvPerSong: 'Change style per song (auto surprise on each new song; manual picks are remembered per song)', pvSongStyle: (st, mood) => `Style for this song: ${st} × ${mood}`,
     pvLoading: 'Loading the lyric video engine…', pvLoadFail: 'Could not load the lyric video engine.', pvOmakaseToast: (st, mood) => `Surprise: ${st} × ${mood}`, pvRerolled: 'Cuts rerolled',
     fontSize: 'Font size', sizeRandom: 'Mixed', sizeMedium: 'M', sizeLarge: 'L', sizeXL: 'XL',
@@ -481,7 +498,7 @@ const BG = {
 const saved = store.get('settings', {});
 if (!('sizeOpt' in saved)) { delete saved.fontSize; delete saved.speed; delete saved.lanes; delete saved.color; delete saved.font; delete saved.dim; }  // 旧レーン版の設定は捨てる
 const settings = Object.assign({
-  sizeOpt: 'random', flySec: 8, dim: 0.75, font: FONTS[0][0], bg: 'black', showNow: false, skipCredits: true, motion: 'soft', chorusBoost: true, mode: 'pv', pvBg: 'transparent', pvPerSong: true
+  sizeOpt: 'random', flySec: 8, dim: 0.75, font: FONTS[0][0], bg: 'black', showNow: false, skipCredits: true, motion: 'soft', chorusBoost: true, mode: 'pv', pvBg: 'transparent', pvPerSong: true, pvTheme: '', pvExtra2: true
 }, saved);
 let pvState = store.get('pv', { style: 'noir', mood: null, seed: 20260922 });   // JIZURA 側の設定(おまかせ結果を含む)
 let pvSong = null;   // 曲ごとモードで pvState が属している動画 ID
@@ -1059,7 +1076,7 @@ function buildPvPlan() {
   syncPvStateToSong();
   if (!lines.length) { pv.plan = null; clearPv(); return; }
   const item = queue[cur] || {};
-  const proj = Object.assign(J.defaultProject(), pvState, {
+  const proj = Object.assign(J.defaultProject(), { extra2: settings.pvExtra2 }, pvState, {
     lyrics: lrcOf(lines), title: item.title || '', artist: item.author || '', aspect: pv.aspect, keyBg: 'off', lang: 'auto',
   });
   proj.timing = Object.assign({}, proj.timing, { offset: APP_LEAD });
@@ -1093,9 +1110,7 @@ function syncPvStateToSong() {
   pvSong = vid;
   let st = store.get('pv.v.' + vid, null);
   if (!st) {
-    const base = Object.assign(J.defaultProject(), store.get('pv', {}));
-    const r = J.omakase(base, seededRng(vid));
-    st = { style: r.style, mood: r.mood, seed: r.seed, fx: r.fx, enabled: r.enabled, fonts: r.fonts, colors: r.colors };
+    st = omakaseState(Object.assign(J.defaultProject(), store.get('pv', {})), seededRng(vid));
     store.set('pv.v.' + vid, st);
   }
   pvState = st;
@@ -1103,11 +1118,16 @@ function syncPvStateToSong() {
   showPvMood();
   if (st.mood && J.MOODS[st.mood] && J.STYLES[st.style]) toast(t('pvSongStyle', J.STYLES[st.style].name, J.MOODS[st.mood].name));
 }
+// J.omakase の結果(スタイル・雰囲気・構成・書体・配色と、テーマが必要とする部品セットのスイッチ)を保存用にまとめる
+function omakaseState(base, rnd) {
+  base.extra2 = settings.pvExtra2;
+  const r = J.omakase(base, rnd || Math.random, settings.pvTheme || null);
+  const st = Object.assign({}, r); delete st.overrides;
+  return st;
+}
 function pvOmakase() {
   if (!pv.ready) return;
-  const base = Object.assign(J.defaultProject(), pvState);
-  const r = J.omakase(base);
-  pvState = { style: r.style, mood: r.mood, seed: r.seed, fx: r.fx, enabled: r.enabled, fonts: r.fonts, colors: r.colors };
+  const r = pvState = omakaseState(Object.assign(J.defaultProject(), pvState));
   savePv(); $('#pvStyle').value = r.style; showPvMood(); buildPvPlan();
   toast(t('pvOmakaseToast', J.STYLES[r.style].name, J.MOODS[r.mood].name));
 }
@@ -1138,6 +1158,7 @@ function applySettings() {
   $('#speed').value = settings.flySec; $('#speedVal').textContent = settings.flySec + 's';
   $('#dimRange').value = settings.dim; $('#dimVal').textContent = Math.round(settings.dim * 100) + '%';
   $('#showNow').checked = settings.showNow; $('#skipCredits').checked = settings.skipCredits; $('#chorusBoost').checked = settings.chorusBoost; $('#pvPerSong').checked = settings.pvPerSong;
+  $('#pvExtra2').checked = settings.pvExtra2; $('#pvTheme').value = settings.pvTheme || '';
   $('#nowline').classList.toggle('hidden', !settings.showNow);
   store.set('settings', settings);
 }
@@ -1153,6 +1174,8 @@ $$('#modeSeg button').forEach(b => b.addEventListener('click', () => { if (setti
 $$('#pvBgSeg button').forEach(b => b.addEventListener('click', () => { settings.pvBg = b.dataset.v; applySettings(); pv.need = true; }));
 $('#pvStyle').addEventListener('change', e => { pvState.style = e.target.value; pvState.mood = null; savePv(); showPvMood(); buildPvPlan(); });
 $('#pvOmakase').addEventListener('click', pvOmakase);
+bind('pvExtra2', 'pvExtra2', e => e.checked, () => { if (settings.mode === 'pv') buildPvPlan(); });
+$('#pvTheme').addEventListener('change', e => { settings.pvTheme = e.target.value; applySettings(); if (settings.mode === 'pv' && pv.ready) pvOmakase(); });   // テーマを変えたら今の曲をそのテーマでおまかせし直す
 bind('pvPerSong', 'pvPerSong', e => e.checked, () => { pvSong = null; if (!settings.pvPerSong) { pvState = store.get('pv', { style: 'noir', mood: null, seed: 20260922 }); if ($('#pvStyle').options.length) $('#pvStyle').value = pvState.style in (window.J ? J.STYLES : {}) ? pvState.style : 'noir'; showPvMood(); } if (settings.mode === 'pv') buildPvPlan(); });
 $('#ytSearchBtn').addEventListener('click', () => searchYouTube($('#ytq').value));
 $('#ytq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchYouTube($('#ytq').value); } });
